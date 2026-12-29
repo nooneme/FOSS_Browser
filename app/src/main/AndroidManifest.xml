@@ -149,6 +149,12 @@
         <activity android:name="de.baumann.browser.activity.Settings_Menu" android:label="@string/setting_menu" android:exported="false" />
         <activity android:name="de.baumann.browser.activity.Settings_Clear" android:label="@string/menu_delete" android:exported="false" />
 
+        <activity
+            android:name="de.baumann.browser.activity.PasswordsActivity"
+            android:label="@string/pw_manager_title"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>

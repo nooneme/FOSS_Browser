@@ -92,7 +92,7 @@ public class Settings_Menu extends AppCompatActivity {
         if (menuItem.getItemId() == android.R.id.home) {
             finish();
         } else if (menuItem.getItemId() == R.id.menu_help) {
-            Uri webpage = Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Menu");
+            Uri webpage = Uri.parse("about:blank");
             BrowserUnit.intentURL(this, webpage);
         }
         return true;

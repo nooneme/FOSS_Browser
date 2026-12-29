@@ -60,7 +60,7 @@ public class Settings_Activity extends AppCompatActivity {
         if (id == android.R.id.home) {
             finish();
         } else if (id == R.id.menu_help) {
-            Uri webpage = Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Browser-settings");
+            Uri webpage = Uri.parse("about:blank");
             BrowserUnit.intentURL(this, webpage);
         }
         return true;

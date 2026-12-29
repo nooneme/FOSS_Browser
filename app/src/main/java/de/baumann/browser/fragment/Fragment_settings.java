@@ -60,6 +60,7 @@ public class Fragment_settings extends BasePreferenceFragment implements SharedP
         setClick("settings_gesture", Settings_Gesture.class);
         setClick("settings_clear", Settings_Clear.class);
         setClick("edit_standard", Settings_ProfileList.class);
+        setClick("settings_passwords", PasswordsActivity.class);
     }
 
     private void setClick(String key, Class<?> cls) {

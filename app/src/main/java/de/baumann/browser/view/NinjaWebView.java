@@ -53,6 +53,7 @@ import de.baumann.browser.browser.WebAppInterface;
 import de.baumann.browser.database.FaviconHelper;
 import de.baumann.browser.database.Record;
 import de.baumann.browser.database.RecordAction;
+import de.baumann.browser.password.PasswordManager;
 import de.baumann.browser.unit.BrowserUnit;
 import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.unit.TrackingUtils;
@@ -127,6 +128,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         setWebViewClient(webViewClient);
         setWebChromeClient(webChromeClient);
         setDownloadListener(downloadListener);
+        PasswordManager.attach(this);
     }
 
 
@@ -253,7 +255,7 @@ public class NinjaWebView extends WebView implements AlbumController {
     public void setProfileDefaultValues() {
         RecordAction action = new RecordAction(context);
         action.open(true);
-        action.addBookmark(new Record("FOSS Browser - WIKI", "https://codeberg.org", 0, 0));
+        // No default wiki bookmark
         action.close();
 
         sp.edit()
@@ -363,8 +365,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
                 // 1. Bei Domainwechsel zuerst auf Standard-Profil zurücksetzen
                 if (currentUrl != null
-                        && !Objects.equals(HelperUtils.domain(currentUrl), HelperUtils.domain(targetUrl))
-                        && sp.getBoolean("sp_standard_always", true)) {
+                        && !Objects.equals(HelperUtils.domain(currentUrl), HelperUtils.domain(targetUrl))) {
                     sp.edit().putString("profile", "profileStandard").apply();
                 }
 
@@ -393,8 +394,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         String urlToLoad = BrowserUnit.redirectURL(this, sp, url);
 
-        if (!Objects.equals(HelperUtils.domain(this.getUrl()), HelperUtils.domain(urlToLoad))
-                && sp.getBoolean("sp_standard_always", true)) {
+        if (!Objects.equals(HelperUtils.domain(this.getUrl()), HelperUtils.domain(urlToLoad))) {
             sp.edit().putString("profile", "profileStandard").apply();
         }
 
@@ -644,6 +644,7 @@ public class NinjaWebView extends WebView implements AlbumController {
     @Override
     public synchronized void destroy() {
         stopLoading();
+        PasswordManager.detach(this);
         onPause();
         clearHistory();
         setVisibility(GONE);

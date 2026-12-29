@@ -704,7 +704,7 @@ public class ReaderUtils {
         String originalUrl = Html.escapeHtml(base + (base.contains("?") ? "&" : "?") + "no_reader=1#reader_btn=orig");
         String embedUrl = Html.escapeHtml(base + (base.contains("?") ? "&" : "?") + "no_reader=1#reader_btn=embed");
         String reloadUrl = Html.escapeHtml(base + "#reader_btn=reload");
-        String wikiHelpUrl = "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Home";
+        String wikiHelpUrl = "about:blank";
 
         String origLabel = Html.escapeHtml(context != null ? context.getString(R.string.reader_original_site) : "Original site");
         String embedLabel = Html.escapeHtml(context != null ? context.getString(R.string.reader_embedded_content) : "Hidden embeds — open original site");

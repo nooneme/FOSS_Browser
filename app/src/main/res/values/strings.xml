@@ -205,4 +205,30 @@
     <string name="reader_meta_updated">Updated:</string>
     <string name="reader_meta_author">Author:</string>
 
+    <!-- Password manager -->
+    <string name="pw_manager_title">Saved passwords</string>
+    <string name="pw_save_title">Save password?</string>
+    <string name="pw_update_title">Update password?</string>
+    <string name="pw_save_message">Save login for %1$s?\nUsername: %2$s</string>
+    <string name="pw_update_message">Update saved password for %1$s?\nUsername: %2$s</string>
+    <string name="pw_save">Save</string>
+    <string name="pw_never">Never for this site</string>
+    <string name="pw_saved">Password saved</string>
+    <string name="pw_updated">Password updated</string>
+    <string name="pw_deleted">Deleted</string>
+    <string name="pw_not_found">No saved password for this site</string>
+    <string name="pw_choose_title">Choose account to fill</string>
+    <string name="pw_no_username">(no username)</string>
+    <string name="pw_empty">No saved passwords yet</string>
+    <string name="pw_add_title">Add password</string>
+    <string name="pw_edit_title">Edit password</string>
+    <string name="pw_site">Website</string>
+    <string name="pw_invalid_site">Please enter a valid website address</string>
+    <string name="pw_missing_fields">Username and password cannot be empty</string>
+    <string name="pw_duplicate">This username already exists for this website</string>
+    <string name="pw_delete">Delete</string>
+    <string name="pw_delete_all">Delete all</string>
+    <string name="pw_delete_all_confirm">Delete all saved passwords?</string>
+    <string name="menu_stop">Stop loading</string>
+
 </resources>

@@ -58,7 +58,7 @@ public class Settings_Backup extends AppCompatActivity {
         if (menuItem.getItemId() == android.R.id.home) {
             getOnBackPressedDispatcher().onBackPressed();
         } else if (menuItem.getItemId() == R.id.menu_help) {
-            Uri webpage = Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Backup");
+            Uri webpage = Uri.parse("about:blank");
             BrowserUnit.intentURL(this, webpage);
         }
         return true;

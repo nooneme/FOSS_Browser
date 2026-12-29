@@ -48,6 +48,7 @@ import de.baumann.browser.activity.BrowserActivity;
 import de.baumann.browser.database.Record;
 import de.baumann.browser.database.RecordAction;
 import de.baumann.browser.database.RecordUnit;
+import de.baumann.browser.password.PasswordManager;
 import de.baumann.browser.unit.HelperUtils;
 import de.baumann.browser.unit.ReaderUtils;
 import de.baumann.browser.unit.TrackingUtils;
@@ -122,8 +123,13 @@ public class NinjaWebViewClient extends WebViewClient {
 
 
         hideNativeErrorOverlay(view);
+        if (context instanceof BrowserActivity activity && ninjaWebView.isForeground()) {
+            activity.onPageLoadStarted();
+        }
         TrackingUtils.FingerprintProtector.injectFallback(view, ninjaWebView.isFingerPrintProtection());
         TrackingUtils.DrmWorkaround.injectFallback(view, url);
+        PasswordManager.updatePageOrigin(ninjaWebView, url);
+        PasswordManager.injectFallback(view);
 
         super.onPageStarted(view, url, favicon);
 
@@ -206,8 +212,7 @@ public class NinjaWebViewClient extends WebViewClient {
 
         if (url.startsWith("http:") || url.startsWith("https:")) {
             // 1. Profil bei Domainwechsel zurücksetzen
-            if (!Objects.equals(HelperUtils.domain(view.getUrl()), HelperUtils.domain(url))
-                    && sp.getBoolean("sp_standard_always", true)) {
+            if (!Objects.equals(HelperUtils.domain(view.getUrl()), HelperUtils.domain(url))) {
                 sp.edit().putString("profile", "profileStandard").apply();
             }
             // 2. Tracking-Parameter & Redirects beim Link-Klick bereinigen
@@ -593,6 +598,10 @@ public class NinjaWebViewClient extends WebViewClient {
         view.setVisibility(View.INVISIBLE);
         errorLayout.setVisibility(View.VISIBLE);
         errorLayout.bringToFront();
+
+        if (context instanceof BrowserActivity activity && ninjaWebView.isForeground()) {
+            activity.onPageLoadFailed();
+        }
     }
 
     private void hideNativeErrorOverlay(WebView view) {

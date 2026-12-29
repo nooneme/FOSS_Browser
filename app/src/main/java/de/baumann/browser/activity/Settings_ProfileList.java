@@ -39,11 +39,11 @@ public class Settings_ProfileList extends AppCompatActivity {
 
     // Konstante für die Preference-Suffixe vermeidet doppelten Code
     private static final String[] PREF_SUFFIXES = {
-            "_saveData", "_images", "_adBlock", "_trackingULS", "_location",
+            "_saveData", "_images", "_adBlock", "_tracking", "_trackingULS", "_location",
             "_fingerPrintProtection", "_cookies", "_cookiesThirdParty",
             "_deny_cookie_banners", "_javascript", "_javascriptPopUp",
             "_saveHistory", "_camera", "_microphone", "_dom", "_night",
-            "_drm", "_desktop"
+            "_drm", "_desktop", "_readerUI"
     };
 
     @Override
@@ -118,7 +118,7 @@ public class Settings_ProfileList extends AppCompatActivity {
         if (menuItem.getItemId() == android.R.id.home) {
             finish();
         } else if (menuItem.getItemId() == R.id.menu_help) {
-            Uri webpage = Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Saved-websites");
+            Uri webpage = Uri.parse("about:blank");
             BrowserUnit.intentURL(this, webpage);
         } else if (menuItem.getItemId() == R.id.menu_delete_list) {
             View rootView = findViewById(R.id.rootView);

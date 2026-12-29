@@ -6,7 +6,7 @@
     <PreferenceCategory android:title="@string/setting_title_ui">
 
         <EditTextPreference
-            android:defaultValue="https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"
+            android:defaultValue="about:blank"
             android:icon="@drawable/icon_fav"
             android:key="favoriteURL"
             android:title="@string/setting_title_fav" />
@@ -42,6 +42,15 @@
             android:entryValues="@array/setting_values_theme"
             android:key="sp_theme"
             android:title="@string/setting_theme" />
+
+        <ListPreference
+            android:defaultValue="en"
+            android:entries="@array/setting_entries_app_language"
+            android:entryValues="@array/setting_values_app_language"
+            android:icon="@drawable/icon_help"
+            android:key="sp_app_language"
+            android:title="App language"
+            app:useSimpleSummaryProvider="true" />
 
         <CheckBoxPreference
             android:icon="@drawable/icon_color"
@@ -98,6 +107,11 @@
             android:icon="@drawable/icon_menu_save"
             android:key="edit_standard"
             android:title="@string/setting_title_savedWebSites" />
+
+        <Preference
+            android:icon="@drawable/icon_secure"
+            android:key="settings_passwords"
+            android:title="@string/pw_manager_title" />
 
         <ListPreference
             android:icon="@drawable/icon_adblock"

@@ -111,8 +111,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -159,7 +161,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // ==========================================
     private LinearLayout appBar;
     private LinearLayout appBar_buttons;
-    private TextView appBar_title;
     private View contentView;
     private View customView;
     private FrameLayout contentFrame;
@@ -184,6 +185,34 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private MaterialButton fab_overview;
     private MaterialButton fab_menu;
     private BadgeDrawable badgeDrawable;
+    private int bottomBarHeightPx;
+    private View addressBarLeftButton;
+    private ImageView addressBarIcon;
+    private boolean addressBarLoading = false;
+    private final Map<CheckBox, String> siteProfileToggles = new LinkedHashMap<>();
+
+    /** Effective default value of a Standard-profile switch when the preference is not set yet. */
+    private static final Map<String, Boolean> PROFILE_DEFAULTS = Map.ofEntries(
+            Map.entry("_images", false),
+            Map.entry("_javascript", false),
+            Map.entry("_javascriptPopUp", false),
+            Map.entry("_cookies", false),
+            Map.entry("_cookiesThirdParty", false),
+            Map.entry("_location", false),
+            Map.entry("_microphone", false),
+            Map.entry("_camera", false),
+            Map.entry("_dom", false),
+            Map.entry("_desktop", false),
+            Map.entry("_deny_cookie_banners", true),
+            Map.entry("_fingerPrintProtection", true),
+            Map.entry("_adBlock", true),
+            Map.entry("_tracking", true),
+            Map.entry("_saveData", true),
+            Map.entry("_saveHistory", true),
+            Map.entry("_drm", true),
+            Map.entry("_readerUI", false),
+            Map.entry("_night", true)
+    );
 
     // Dialoge
     private AlertDialog dialogOverview;
@@ -394,20 +423,38 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (sp.getBoolean("sp_screenOn", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         // Standard-Werte für diesen App-Start gebündelt setzen
+        // Unsaved site tweaks are temporary: always start with the Standard profile.
+        // Saved websites still get their own profile automatically via ProfileList.
         SharedPreferences.Editor editor = sp.edit()
                 .putInt("restart_changed", 0)
                 .putBoolean("pdf_create", false)
                 .putString("openBackground_dialog", "show")
-                .putBoolean("http_dialog", true);
-
-        if (sp.getBoolean("sp_standard_restart", false)) editor.putString("profile", "profileStandard");
+                .putBoolean("http_dialog", true)
+                .putString("profile", "profileStandard");
         editor.apply();
 
+        String savedFavorite = sp.getString("favoriteURL", "about:blank");
+        if (savedFavorite != null && savedFavorite.contains("codeberg.org")) {
+            sp.edit().putString("favoriteURL", "about:blank").apply();
+        }
+        try {
+            RecordAction migrationAction = new RecordAction(this);
+            migrationAction.open(true);
+            for (Record bookmark : migrationAction.listBookmark(this, false, 0)) {
+                if (bookmark.getUrl() != null && bookmark.getUrl().contains("codeberg.org")) {
+                    migrationAction.deleteURL(bookmark.getUrl(), RecordUnit.TABLE_BOOKMARK);
+                }
+            }
+            migrationAction.close();
+        } catch (Exception ignored) {}
+
+        String appLanguage = sp.getString("sp_app_language", "en");
         if (sp.getBoolean("klingon", false)) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("tlh"));
-        } else {
-            // Setzt die App-Sprache wieder auf die Systemsprache zurück
+        } else if ("system".equals(appLanguage)) {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList());
+        } else {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(appLanguage));
         }
 
         // Start-Tab festlegen
@@ -421,6 +468,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
         contentFrame = findViewById(R.id.main_content);
+        bottomBarHeightPx = getResources().getDimensionPixelSize(R.dimen.addressBar_size);
+        setContentBottomInset(bottomBarHeightPx);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -547,8 +596,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         if (searchOnSiteLayout.getVisibility() == VISIBLE) {
             searchOnSiteInput.setText("");
-            searchOnSiteLayout.setVisibility(GONE);
-            appBar.setVisibility(VISIBLE);
+            hideSearchOnSite();
             return;
         }
 
@@ -708,6 +756,45 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         try {
             updateOmniBox();
         } catch (final Exception ignored) {}
+
+        if (controller instanceof NinjaWebView webView) {
+            int progress = webView.getProgress();
+            setAddressBarLoading(progress < 100, progress);
+        } else {
+            setAddressBarLoading(false, 100);
+        }
+    }
+
+    /**
+     * Shows either the loading progress indicator or the reload button in the
+     * left slot of the address bar.
+     */
+    private void setAddressBarLoading(final boolean loading, final int progress) {
+        addressBarLoading = loading;
+        if (progressBar == null || addressBarIcon == null) return;
+        if (loading) {
+            progressBar.setVisibility(VISIBLE);
+            progressBar.setProgressCompat(Math.max(0, Math.min(progress, 100)), true);
+            addressBarIcon.setVisibility(INVISIBLE);
+            if (addressBarLeftButton != null) {
+                addressBarLeftButton.setContentDescription(getString(R.string.menu_stop));
+            }
+        } else {
+            progressBar.setVisibility(GONE);
+            addressBarIcon.setVisibility(VISIBLE);
+            addressBarIcon.setImageResource(R.drawable.icon_refresh);
+            if (addressBarLeftButton != null) {
+                addressBarLeftButton.setContentDescription(getString(R.string.menu_reload));
+            }
+        }
+    }
+
+    public void onPageLoadStarted() {
+        setAddressBarLoading(true, 0);
+    }
+
+    public void onPageLoadFailed() {
+        setAddressBarLoading(false, 100);
     }
 
     private void detachFromParent(View view) {
@@ -722,7 +809,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         // Fall A: Nur noch ein Tab offen
         if (BrowserContainer.size() <= 1) {
             if (sp.getBoolean("sp_reopenLastTab", false)) {
-                String defaultUrl = "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Home";
+                String defaultUrl = "about:blank";
                 String favoriteUrl = Objects.requireNonNullElse(sp.getString("favoriteURL", defaultUrl), defaultUrl);
                 ninjaWebView.loadUrl(favoriteUrl);
                 saveTabs();
@@ -765,12 +852,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             return;
         }
         if (progress < 100) {
-            if (progressBar.getVisibility() != VISIBLE) {
-                progressBar.setVisibility(VISIBLE);
-            }
-            progressBar.setProgressCompat(progress, true);
+            setAddressBarLoading(true, progress);
         } else {
-            progressBar.setVisibility(GONE);
+            setAddressBarLoading(false, 100);
             updateOmniBox();
         }
     }
@@ -1069,7 +1153,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     } else if (id == R.id.menu_filter) {
                         showDialogFilter();
                     } else if (id == R.id.menu_help) {
-                        final Uri webpage = Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Overview");
+                        final Uri webpage = Uri.parse("about:blank");
                         BrowserUnit.intentURL(this, webpage);
                     }
                     return true;
@@ -1092,13 +1176,18 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // ==========================================
     // OMNIBOX ANIMATIONS-HILFSMETHODE
     // ==========================================
-    private void animateAppBar(final View appBar, final View buttons, final float translationY) {
-        final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, translationY);
-        final ObjectAnimator animButtons = ObjectAnimator.ofFloat(buttons, View.TRANSLATION_Y, translationY);
-        final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.playTogether(animAppBar, animButtons);
-        animatorSet.setDuration(250);
-        animatorSet.start();
+    /**
+     * Reserves space at the bottom of the page for the floating bottom bar, or
+     * releases it when the bar is hidden so the page can use the full height.
+     */
+    private void setContentBottomInset(final int bottomPx) {
+        if (contentFrame == null) return;
+        if (contentFrame.getPaddingBottom() == bottomPx) return;
+        contentFrame.setPadding(
+                contentFrame.getPaddingLeft(),
+                contentFrame.getPaddingTop(),
+                contentFrame.getPaddingRight(),
+                bottomPx);
     }
 
     // ==========================================
@@ -1107,62 +1196,38 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     @SuppressLint({"ClickableViewAccessibility", "UnsafeOptInUsageError"})
     private void initOmniBox() {
         appBar = findViewById(R.id.appBar);
-        appBar_title = findViewById(R.id.appBar_title);
         contentView = findViewById(android.R.id.content);
         appBar_buttons = findViewById(R.id.appBar_buttons);
-        MaterialButton fab_showAppBar = findViewById(R.id.fab_showAppBar);
 
-        fab_showAppBar.setOnClickListener(v1 -> {
-            sp.edit().putBoolean("hideToolbar", false).apply();
-            appBar.setVisibility(VISIBLE);
-            animateAppBar(appBar, appBar_buttons, 0f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 0f);
-        });
-
-        fab_showAppBar.setOnLongClickListener(v -> {
-            fab_showAppBar.setEnabled(false);
-            fab_showAppBar.animate()
-                    .alpha(0f).scaleX(0f).scaleY(0f)
-                    .setDuration(250)
-                    .withEndAction(() -> {
-                        fab_showAppBar.setVisibility(INVISIBLE);
-
-                        final Runnable fadeInAction = () -> {
-                            fab_showAppBar.setVisibility(VISIBLE);
-                            fab_showAppBar.animate()
-                                    .alpha(1f).scaleX(1f).scaleY(1f)
-                                    .setDuration(250)
-                                    .withEndAction(() -> fab_showAppBar.setEnabled(true))
-                                    .start();
-                        };
-
-                        fab_showAppBar.postDelayed(fadeInAction, 5000);
-                        fab_showAppBar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                            @Override
-                            public void onViewAttachedToWindow(@NonNull final View v) {}
-                            @Override
-                            public void onViewDetachedFromWindow(@NonNull final View v) {
-                                fab_showAppBar.removeCallbacks(fadeInAction);
-                                fab_showAppBar.removeOnAttachStateChangeListener(this);
-                            }
-                        });
-                    })
-                    .start();
-            return true;
-        });
+        addressBarLeftButton = findViewById(R.id.addressBarLeftButton);
+        addressBarIcon = addressBarLeftButton != null ? addressBarLeftButton.findViewById(R.id.icon_start) : null;
+        if (addressBarLeftButton != null) {
+            addressBarLeftButton.setContentDescription(getString(R.string.menu_reload));
+            addressBarLeftButton.setOnClickListener(v -> {
+                if (addressBarLoading) {
+                    // Loading: tapping the progress indicator stops loading.
+                    if (currentAlbumController instanceof NinjaWebView webView) {
+                        webView.stopLoading();
+                        setAddressBarLoading(false, 100);
+                    }
+                    return;
+                }
+                if (currentAlbumController instanceof NinjaWebView webView && webView.getUrl() != null) {
+                    if (webView.getWebViewClient() instanceof de.baumann.browser.browser.NinjaWebViewClient client
+                            && client.hasError()) {
+                        webView.loadUrl(webView.getUrl());
+                    } else {
+                        webView.reload();
+                    }
+                }
+            });
+        }
 
         appBar.setOnClickListener(view -> {
             initSearch();
             search_input.setText(ninjaWebView.getUrl());
             dialogSearch.show();
             HelperUtils.showSoftKeyboard(search_input);
-        });
-
-        appBar.setOnLongClickListener(v -> {
-            sp.edit().putBoolean("hideToolbar", true).apply();
-            animateAppBar(appBar, appBar_buttons, 275f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 275f);
-            return true;
         });
 
         fab_menu = findViewById(R.id.fab_menu);
@@ -1184,8 +1249,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         HelperUtils.attachFastScroller(list_search);
 
         progressBar = findViewById(R.id.menu_progress_bar);
-        badgeDrawable = BadgeDrawable.create(context);badgeDrawable.setHorizontalOffsetWithText(56);
-        badgeDrawable.setVerticalOffset(36);
+        badgeDrawable = BadgeDrawable.create(context);badgeDrawable.setHorizontalOffsetWithText(48);
+        badgeDrawable.setVerticalOffset(28);
         badgeDrawable.setBackgroundColor(HelperUtils.AppColors.colorSecondary);
         badgeDrawable.setBadgeTextColor(HelperUtils.AppColors.colorOnSecondary);
 
@@ -1297,32 +1362,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         // 5. Profil-Icon, Titel & URL in Echtzeit setzen
         setProfileIcon(fab_menu, url);
 
-        final String rawTitle = ninjaWebView.getAlbumTitle();
-        final String displayTitle = TextUtils.isEmpty(rawTitle) ? HelperUtils.domain(url) : rawTitle;
-        if (!displayTitle.contentEquals(appBar_title.getText())) {
-            appBar_title.setText(displayTitle);
-        }
-
         final TextView overflowURL = findViewById(R.id.appbar_URL);
         if (overflowURL != null && !url.contentEquals(overflowURL.getText())) {
             overflowURL.setText(url);
             HelperUtils.setHighlightedText(context, overflowURL, HelperUtils.domain(url), url);
         }
 
-        // 6. Live-Favicon flackerfrei setzen (nutzt das Tag des ImageViews aus FaviconHelper)
-        final Bitmap liveIcon = ninjaWebView.getFavicon();
-        final ImageView appBarIcon = contentView.findViewById(R.id.icon_start);
-
-        if (appBarIcon != null) {
-            if (liveIcon != null && !liveIcon.isRecycled()) {
-                // Echtes Live-Icon ist da -> sofort setzen und URL als Tag speichern
-                appBarIcon.setTag(url);
-                appBarIcon.setImageBitmap(liveIcon);
-            } else if (!Objects.equals(url, appBarIcon.getTag())) {
-                // Neue URL, die noch kein Live-Icon hat -> EINMALIG über FaviconHelper laden
-                // (setzt das Cat-Mode-/Broken-Fallback und lädt dann aus der DB)
-                FaviconHelper.setFavicon(context, contentView, url, R.id.icon_start);
-            }
+        // 6. Linker Adressleisten-Slot: nach Abschluss immer als Reload-Button anzeigen
+        if (!addressBarLoading && addressBarIcon != null) {
+            addressBarIcon.setVisibility(VISIBLE);
+            addressBarIcon.setImageResource(R.drawable.icon_refresh);
         }
         saveTabs();
     }
@@ -1353,12 +1402,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         searchOnSiteLayout = findViewById(R.id.searchOnSiteLayout);
         searchOnSiteInput = findViewById(R.id.searchOnSite_input);
 
-        final Button searchOnSite_buttonHide = findViewById(R.id.searchOnSite_buttonHide);
-        searchOnSite_buttonHide.setOnClickListener(v -> {
-            sp.edit().putBoolean("hideToolbar", true).apply();
-            animateAppBar(appBar, appBar_buttons, 275f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 275f);
-        });
         final Button searchOnSite_buttonClose = findViewById(R.id.searchOnSite_buttonClose);
         final TextInputLayout searchOnSite_textField  = findViewById(R.id.searchOnSite_textField);
         assert null != searchOnSite_textField;
@@ -1367,8 +1410,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             else {
                 final InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 imm.hideSoftInputFromWindow(searchOnSiteInput.getWindowToken(), 0);
-                searchOnSiteLayout.setVisibility(GONE);
-                appBar.setVisibility(VISIBLE);
+                hideSearchOnSite();
             }
         });
         searchOnSite_textField.setStartIconOnClickListener(v -> ((NinjaWebView) currentAlbumController).findNext(false));
@@ -1682,7 +1724,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         }
 
         @SuppressLint("NonConstantResourceId") final AdapterMenuOverflow adapter = new AdapterMenuOverflow(selectedItemsList, item -> {
-            final String favURL = Objects.requireNonNullElse(sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Home"), "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Home");
+            final String favURL = Objects.requireNonNullElse(sp.getString("favoriteURL", "about:blank"), "about:blank");
             final int resId = item.getIconResId();
             // Dialog nur schließen, wenn er nicht erst in postLink benötigt wird
             //if (resId != R.drawable.icon_post) dialog_overflow.dismiss();
@@ -1761,7 +1803,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 triggerRebirth(context);
                 dialog_overflow.cancel();
             } else if (resId == R.drawable.icon_help) {
-                BrowserUnit.intentURL(this, Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"));
+                BrowserUnit.intentURL(this, Uri.parse("about:blank"));
                 dialog_overflow.cancel();
                 hideOverview();
             } else if (resId == R.drawable.icon_delete) {
@@ -1847,14 +1889,52 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void setupProfileCheckbox(final CheckBox checkBox, final String suffix, final boolean defaultValue, final String profile, final String url, final MaterialButton buttonProfile) {
         final String finalKey = listStandard.isWhite(url) ? profile : NinjaWebView.getProfile();
         checkBox.setChecked(sp.getBoolean(finalKey + suffix, defaultValue));
-        checkBox.setOnClickListener(v -> {
-            if (!listStandard.isWhite(url) && "profileStandard".equals(NinjaWebView.getProfile())) {
-                ninjaWebView.setProfileChanged();
-                setProfileIcon(buttonProfile, url);
+        siteProfileToggles.put(checkBox, suffix);
+        checkBox.setOnClickListener(v -> persistSiteProfileFromUi(url, buttonProfile));
+    }
+
+    /**
+     * Auto-saves the current site's switch states:
+     * - If any switch differs from the Standard profile, the domain and all its
+     *   switches are written to "Saved websites" automatically.
+     * - If all switches match Standard again, the site entry is removed.
+     */
+    private void persistSiteProfileFromUi(final String url, final MaterialButton buttonProfile) {
+        final String domain = HelperUtils.domain(url);
+        if (domain.isEmpty()) return;
+
+        boolean differsFromStandard = false;
+        for (Map.Entry<CheckBox, String> entry : siteProfileToggles.entrySet()) {
+            String suffix = entry.getValue();
+            Boolean def = PROFILE_DEFAULTS.get(suffix);
+            boolean standardValue = sp.getBoolean("profileStandard" + suffix, def != null && def);
+            if (entry.getKey().isChecked() != standardValue) {
+                differsFromStandard = true;
+                break;
             }
-            final String currentKey = listStandard.isWhite(url) ? profile : NinjaWebView.getProfile();
-            sp.edit().putBoolean(currentKey + suffix, checkBox.isChecked()).apply();
-        });
+        }
+
+        SharedPreferences.Editor editor = sp.edit();
+        if (differsFromStandard) {
+            for (Map.Entry<CheckBox, String> entry : siteProfileToggles.entrySet()) {
+                editor.putBoolean(domain + entry.getValue(), entry.getKey().isChecked());
+            }
+            editor.apply();
+            if (!listStandard.isWhite(url)) {
+                listStandard.addDomain(domain);
+            }
+        } else {
+            if (listStandard.isWhite(url)) {
+                listStandard.removeDomain(domain);
+            }
+            for (String suffix : siteProfileToggles.values()) {
+                editor.remove(domain + suffix);
+            }
+            editor.apply();
+        }
+
+        sp.edit().putString("profile", listStandard.isWhite(url) ? domain : "profileStandard").apply();
+        setProfileIcon(buttonProfile, url);
     }
 
     public void showDialogFastToggle(final String title, final String url, final MaterialButton floatingActionButton) {
@@ -1889,8 +1969,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         final MaterialButton buttonProfile = dialogView.findViewById(R.id.buttonProfile);
         final Button ib_save = dialogView.findViewById(R.id.ib_save);
         final Button ib_delete = dialogView.findViewById(R.id.ib_delete);
-        final ImageView icon_standard = dialogView.findViewById(R.id.icon_standard);
-        final RelativeLayout checkbox_reset = dialogView.findViewById(R.id.checkbox_reset);
 
         // Icons für die Buttons direkt im Code setzen
         ((com.google.android.material.button.MaterialButton) ib_save).setIconResource(R.drawable.icon_menu_save);
@@ -1906,36 +1984,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         ib_save.setVisibility(isWhite ? GONE : VISIBLE);
         ib_delete.setVisibility(isWhite ? VISIBLE : GONE);
 
-        // 4. Standard-Icon-Status ermitteln
-        int iconRes = R.drawable.icon_close;
-        if (sp.getBoolean("sp_standard_restart", true)) iconRes = R.drawable.icon_restart;
-        else if (sp.getBoolean("sp_standard_always", true)) iconRes = R.drawable.icon_check;
-        icon_standard.setImageResource(iconRes);
-
-        // 5. Standard-Reset PopupMenü
-        checkbox_reset.setOnClickListener(v -> {
-            final PopupMenu popupMenu = new PopupMenu(context, checkbox_reset);
-            popupMenu.getMenuInflater().inflate(R.menu.menu_standard, popupMenu.getMenu());
-            popupMenu.setOnMenuItemClickListener(menuItem -> {
-                boolean always = false, restart = false;
-                int res = R.drawable.icon_close;
-
-                if (menuItem.getItemId() == R.id.menu_standardAlways) {
-                    always = true;
-                    res = R.drawable.icon_check;
-                } else if (menuItem.getItemId() == R.id.menu_standardRestart) {
-                    restart = true;
-                    res = R.drawable.icon_restart;
-                }
-
-                sp.edit().putBoolean("sp_standard_always", always).putBoolean("sp_standard_restart", restart).apply();
-                icon_standard.setImageResource(res);
-                return true;
-            });
-            popupMenu.show();
-        });
-
-        // 6. Weiterleitungen & ScreenOn & Links
+        // 4. Weiterleitungen & ScreenOn & Links
         dialogView.findViewById(R.id.item_checkBox).setOnClickListener(v ->
                 new DialogCustomRedirects().show(getSupportFragmentManager(), "redirect"));
 
@@ -1959,6 +2008,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         titleViewSettings.setText(String.format("%s %s", context.getString(R.string.app_name), context.getString(R.string.setting_label)));
 
         // 7. Alle Profil-Checkboxen (Zuweisung & Initialisierung via Hilfsmethode)
+        siteProfileToggles.clear();
         final CheckBox checkbox_image = dialogView.findViewById(R.id.checkbox_image);
         final CheckBox checkbox_adBlock = dialogView.findViewById(R.id.checkbox_adBlock);
         final CheckBox checkbox_tracking = dialogView.findViewById(R.id.checkbox_trackingURL);
@@ -2036,9 +2086,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     .putBoolean(domain + "_readerUI", checkbox_reader.isChecked())
                     .apply();
 
-            if (sp.getBoolean("sp_standard_always", true)) {
-                sp.edit().putString("profile", "profileStandard").apply();
-            }
+            sp.edit().putString("profile", "profileStandard").apply();
             setProfileIcon(buttonProfile, url);
             dialogFastToggle.cancel();
             ninjaWebView.reload();
@@ -2056,11 +2104,10 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                     .remove(domain + "_javascript").remove(domain + "_javascriptPopUp").remove(domain + "_saveHistory")
                     .remove(domain + "_camera").remove(domain + "_microphone").remove(domain + "_dom")
                     .remove(domain + "_night").remove(domain + "_desktop").remove(domain + "_drm")
+                    .remove(domain + "_readerUI")
                     .apply();
 
-            if (sp.getBoolean("sp_standard_always", true)) {
-                sp.edit().putString("profile", "profileStandard").apply();
-            }
+            sp.edit().putString("profile", "profileStandard").apply();
             setProfileIcon(buttonProfile, url);
             dialogFastToggle.cancel();
             ninjaWebView.reload();
@@ -2081,7 +2128,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         dialogView.findViewById(R.id.button_help).setOnClickListener(view -> {
             dialogFastToggle.cancel();
-            BrowserUnit.intentURL(this, Uri.parse("https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Settings-Dialog.-"));
+            BrowserUnit.intentURL(this, Uri.parse("about:blank"));
         });
 
         // 12. Tiramisu Benachrichtigungs-Berechtigung
@@ -2339,8 +2386,16 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
     private void searchOnSite() {
         appBar.setVisibility(GONE);
+        searchOnSiteLayout.setTranslationY(0f);
         searchOnSiteLayout.setVisibility(VISIBLE);
         HelperUtils.showSoftKeyboard(searchOnSiteInput);
+    }
+
+    private void hideSearchOnSite() {
+        searchOnSiteLayout.setVisibility(GONE);
+        appBar.setVisibility(VISIBLE);
+        appBar.setTranslationY(0f);
+        appBar_buttons.setTranslationY(0f);
     }
     private void saveBookmark(final String title, final String url) {
         final RecordAction action = new RecordAction(context);
@@ -2392,7 +2447,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 new Handler(Looper.getMainLooper()).postDelayed(this::showOverview, 100);
                 break;
             case "09":
-                addAlbum(getString(R.string.app_name), Objects.requireNonNull(sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki")), true);
+                addAlbum(getString(R.string.app_name), Objects.requireNonNull(sp.getString("favoriteURL", "about:blank")), true);
                 break;
             case "10":
                 removeAlbum(currentAlbumController);
@@ -2415,7 +2470,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
                 ninjaWebView.reload();
                 break;
             case "17":
-                ninjaWebView.loadUrl(Objects.requireNonNull(sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki")));
+                ninjaWebView.loadUrl(Objects.requireNonNull(sp.getString("favoriteURL", "about:blank")));
                 break;
             case "18":
                 bottom_navigation.setSelectedItemId(R.id.page_2);
@@ -2503,6 +2558,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         } else if (null != filePathCallback) {
             filePathCallback = null;
         } else if (Intent.ACTION_VIEW.equals(action) && null != dataUri) {
+            if ("about:blank".equals(String.valueOf(dataUri))) {
+                addAlbum(getString(R.string.app_name), "about:blank", true);
+                ninjaWebView.loadUrl("about:blank");
+                return;
+            }
             String fileName = null;
             if ("content".equals(dataUri.getScheme())) {
                 try (final Cursor cursor = getContentResolver().query(dataUri, null, null, null, null)) {
@@ -2617,12 +2677,12 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
         } else if ("postLink".equals(action)) {
             if (1 > BrowserContainer.size()) {
-                addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"), true);
+                addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "about:blank"), true);
             }
             postLink(url, null);
         } else if ("customSearches".equals(action)) {
             if (1 > BrowserContainer.size()) {
-                addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki"), true);
+                addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "about:blank"), true);
             }
             showDialogCustomSearches(url);
         } else if (Intent.ACTION_PROCESS_TEXT.equals(action)) {
@@ -2641,7 +2701,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             url = BrowserUnit.queryWrapper(context, url.trim());
             addAlbum(null, url, true);
         } else if (1 > BrowserContainer.size()) {
-            addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Home"), true);
+            addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "about:blank"), true);
         }
 
         if (sp.getBoolean("start_overview", false)) showOverview();
@@ -2667,35 +2727,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         final NinjaWebView newWebView = new NinjaWebView(context);
 
-        // 1. Scroll-Animation für AppBar und Buttons
-        int[] lastScrollY = {0};
-        Handler scrollHandler = new Handler(Looper.getMainLooper());
-        final LinearLayout appBarButtons = findViewById(R.id.appBar_buttons);
-
-        Runnable scrollRunnable = () -> {
-            final int currentScrollY = newWebView.getScrollY();
-            if (lastScrollY[0] > currentScrollY && !sp.getBoolean("hideToolbar", false)) {
-                final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, 0f);
-                final ObjectAnimator animButtons = ObjectAnimator.ofFloat(appBarButtons, View.TRANSLATION_Y, 0f);
-                final AnimatorSet animatorSet = new AnimatorSet();
-                animatorSet.playTogether(animAppBar, animButtons);
-                animatorSet.setDuration(250);
-                animatorSet.start();
-            } else if (lastScrollY[0] < currentScrollY) {
-                final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, 275f);
-                animAppBar.setDuration(250);
-                animAppBar.start();
-            }
-            lastScrollY[0] = currentScrollY;
-        };
-
-        newWebView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
-            scrollHandler.removeCallbacks(scrollRunnable);
-            lastScrollY[0] = oldScrollY;
-            scrollHandler.postDelayed(scrollRunnable, 50);
-        });
-
-        // 2. Long-Click auf Bilder und Links
+        // 1. Long-Click auf Bilder und Links
         newWebView.setOnLongClickListener(v -> {
             final WebView.HitTestResult result = newWebView.getHitTestResult();
             final int type = result.getType();

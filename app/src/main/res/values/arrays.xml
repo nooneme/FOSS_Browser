@@ -25,6 +25,20 @@
         <item>11</item>
     </string-array>
 
+    <string-array name="setting_entries_app_language">
+        <item>Follow system</item>
+        <item>English</item>
+        <item>简体中文</item>
+        <item>Klingon</item>
+    </string-array>
+
+    <string-array name="setting_values_app_language">
+        <item>system</item>
+        <item>en</item>
+        <item>zh-Hans-CN</item>
+        <item>tlh</item>
+    </string-array>
+
     <!-- Gestures -->
     <string-array name="setting_entries_gestures">
         <item>@string/setting_gesture_01</item>
