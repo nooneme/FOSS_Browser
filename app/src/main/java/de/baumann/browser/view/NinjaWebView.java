@@ -144,7 +144,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         WebSettings webSettings = getSettings();
         webSettings.setDefaultTextEncodingName("utf-8");
-        webSettings.setSafeBrowsingEnabled(true);
+        webSettings.setSafeBrowsingEnabled(false);
         webSettings.setSupportZoom(true);
         webSettings.setBuiltInZoomControls(true);
         webSettings.setDisplayZoomControls(false);

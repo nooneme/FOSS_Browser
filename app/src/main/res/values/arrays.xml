@@ -11,6 +11,7 @@
         <item>Qwant</item>
         <item>Ecosia</item>
         <item>Mojeek</item>
+        <item>Bing</item>
     </string-array>
 
     <string-array name="setting_values_search_engine">
@@ -21,6 +22,7 @@
         <item>7</item>
         <item>8</item>
         <item>10</item>
+        <item>11</item>
     </string-array>
 
     <!-- Gestures -->

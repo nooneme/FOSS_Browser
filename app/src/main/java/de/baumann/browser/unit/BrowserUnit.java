@@ -107,6 +107,7 @@ public class BrowserUnit {
                     case 6 -> "https://searx.be/?q=" + query;
                     case 7 -> "https://www.qwant.com/?q=" + query;
                     case 8 -> "https://www.ecosia.org/search?q=" + query;
+                    case 11 -> "https://www.bing.com/search?q=" + query;
                     default -> "https://www.mojeek.com/search?q=" + query;
                 };
             }
