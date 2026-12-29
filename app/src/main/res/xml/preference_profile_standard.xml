@@ -36,12 +36,6 @@
 
         <CheckBoxPreference
             android:defaultValue="false"
-            android:icon="@drawable/icon_audio"
-            android:key="profileStandard_audioBackground"
-            android:title="@string/settings_player" />
-
-        <CheckBoxPreference
-            android:defaultValue="false"
             android:icon="@drawable/icon_desktop"
             android:key="profileStandard_desktop"
             android:title="@string/menu_desktopView" />

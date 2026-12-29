@@ -126,20 +126,19 @@ public class Settings_ProfileList extends AppCompatActivity {
             HelperUtils.makeSnackbarRound(snackbarDelete);
             snackbarDelete.setAction(getString(R.string.app_ok), v2 -> {
                 try {
-                    // 1. SharedPreferences bereinigen
+                    // 1. Nur die Konfiguration der gespeicherten Websites entfernen,
+                    //    nicht die Werte des Standard-Profils (profileStandard_*).
                     SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
                     SharedPreferences.Editor editor = sp.edit();
 
-                    for (String key : sp.getAll().keySet()) {
-                        if (key != null && key.startsWith("default")) {
-                            continue;
-                        }
+                    for (String domain : list) {
                         for (String suffix : PREF_SUFFIXES) {
-                            if (key != null && key.endsWith(suffix)) {
-                                editor.remove(key);
-                                break;
-                            }
+                            editor.remove(domain + suffix);
                         }
+                    }
+                    // Alte, nicht mehr verwendete "profileChanged"-Werte mit aufräumen
+                    for (String suffix : PREF_SUFFIXES) {
+                        editor.remove("profileChanged" + suffix);
                     }
                     editor.apply();
 

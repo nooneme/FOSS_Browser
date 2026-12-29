@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 import de.baumann.browser.R;
-import de.baumann.browser.browser.ProfileList;
+import de.baumann.browser.browser.ProfileConfig;
 import de.baumann.browser.view.NinjaWebView;
 
 public class TrackingUtils {
@@ -49,13 +49,7 @@ public class TrackingUtils {
     );
 
     private static boolean isTrackingFilterDisabled(@NonNull Context context, @NonNull String url) {
-        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
-        ProfileList listStandard = new ProfileList(context);
-        String profile = sp.getString("profile", "profileStandard");
-        if (listStandard.isWhite(url)) {
-            profile = HelperUtils.domain(url);
-        }
-        return !sp.getBoolean(profile + "_tracking", true);
+        return !ProfileConfig.getBoolean(context, url, "_tracking");
     }
 
     @NonNull

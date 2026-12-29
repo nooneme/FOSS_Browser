@@ -12,19 +12,22 @@ import de.baumann.browser.database.RecordUnit;
 public class ProfileList {
 
     private static final List<String> listStandard = new ArrayList<>();
+    private static boolean domainsLoaded = false;
     private final Context context;
 
     public ProfileList(Context context) {
         this.context = context;
-        loadDomains(context);
+        loadDomainsOnce(context);
     }
 
-    private synchronized static void loadDomains(Context context) {
+    private synchronized static void loadDomainsOnce(Context context) {
+        if (domainsLoaded) return;
         RecordAction action = new RecordAction(context);
         action.open(false);
         listStandard.clear();
         listStandard.addAll(action.listDomains(RecordUnit.TABLE_STANDARD));
         action.close();
+        domainsLoaded = true;
     }
 
     public boolean isWhite(String url) {

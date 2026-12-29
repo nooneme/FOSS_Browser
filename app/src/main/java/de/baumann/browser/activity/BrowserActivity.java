@@ -124,6 +124,7 @@ import de.baumann.browser.browser.AlbumController;
 import de.baumann.browser.browser.BannerBlock;
 import de.baumann.browser.browser.BrowserContainer;
 import de.baumann.browser.browser.BrowserController;
+import de.baumann.browser.browser.ProfileConfig;
 import de.baumann.browser.browser.ProfileList;
 import de.baumann.browser.browser.NinjaDownloadListener;
 import de.baumann.browser.browser.NinjaWebViewClient;
@@ -190,29 +191,6 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private ImageView addressBarIcon;
     private boolean addressBarLoading = false;
     private final Map<CheckBox, String> siteProfileToggles = new LinkedHashMap<>();
-
-    /** Effective default value of a Standard-profile switch when the preference is not set yet. */
-    private static final Map<String, Boolean> PROFILE_DEFAULTS = Map.ofEntries(
-            Map.entry("_images", false),
-            Map.entry("_javascript", false),
-            Map.entry("_javascriptPopUp", false),
-            Map.entry("_cookies", false),
-            Map.entry("_cookiesThirdParty", false),
-            Map.entry("_location", false),
-            Map.entry("_microphone", false),
-            Map.entry("_camera", false),
-            Map.entry("_dom", false),
-            Map.entry("_desktop", false),
-            Map.entry("_deny_cookie_banners", true),
-            Map.entry("_fingerPrintProtection", true),
-            Map.entry("_adBlock", true),
-            Map.entry("_tracking", true),
-            Map.entry("_saveData", true),
-            Map.entry("_saveHistory", true),
-            Map.entry("_drm", true),
-            Map.entry("_readerUI", false),
-            Map.entry("_night", true)
-    );
 
     // Dialoge
     private AlertDialog dialogOverview;
@@ -1886,9 +1864,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         snackbar.show();
     }
 
-    private void setupProfileCheckbox(final CheckBox checkBox, final String suffix, final boolean defaultValue, final String profile, final String url, final MaterialButton buttonProfile) {
-        final String finalKey = listStandard.isWhite(url) ? profile : NinjaWebView.getProfile();
-        checkBox.setChecked(sp.getBoolean(finalKey + suffix, defaultValue));
+    private void setupProfileCheckbox(final CheckBox checkBox, final String suffix, final String profile, final String url, final MaterialButton buttonProfile) {
+        checkBox.setChecked(ProfileConfig.getBoolean(sp, profile, suffix));
         siteProfileToggles.put(checkBox, suffix);
         checkBox.setOnClickListener(v -> persistSiteProfileFromUi(url, buttonProfile));
     }
@@ -1906,18 +1883,23 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         boolean differsFromStandard = false;
         for (Map.Entry<CheckBox, String> entry : siteProfileToggles.entrySet()) {
             String suffix = entry.getValue();
-            Boolean def = PROFILE_DEFAULTS.get(suffix);
-            boolean standardValue = sp.getBoolean("profileStandard" + suffix, def != null && def);
-            if (entry.getKey().isChecked() != standardValue) {
+            if (entry.getKey().isChecked() != ProfileConfig.getBoolean(sp, ProfileConfig.PROFILE_STANDARD, suffix)) {
                 differsFromStandard = true;
                 break;
             }
         }
 
-        SharedPreferences.Editor editor = sp.edit();
         if (differsFromStandard) {
+            Map<String, Boolean> values = new LinkedHashMap<>();
+            for (String suffix : ProfileConfig.SUFFIXES) {
+                values.put(suffix, ProfileConfig.getBoolean(sp, ProfileConfig.PROFILE_STANDARD, suffix));
+            }
             for (Map.Entry<CheckBox, String> entry : siteProfileToggles.entrySet()) {
-                editor.putBoolean(domain + entry.getValue(), entry.getKey().isChecked());
+                values.put(entry.getValue(), entry.getKey().isChecked());
+            }
+            SharedPreferences.Editor editor = sp.edit();
+            for (Map.Entry<String, Boolean> entry : values.entrySet()) {
+                editor.putBoolean(domain + entry.getKey(), entry.getValue());
             }
             editor.apply();
             if (!listStandard.isWhite(url)) {
@@ -1927,13 +1909,14 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             if (listStandard.isWhite(url)) {
                 listStandard.removeDomain(domain);
             }
-            for (String suffix : siteProfileToggles.values()) {
+            SharedPreferences.Editor editor = sp.edit();
+            for (String suffix : ProfileConfig.SUFFIXES) {
                 editor.remove(domain + suffix);
             }
             editor.apply();
         }
 
-        sp.edit().putString("profile", listStandard.isWhite(url) ? domain : "profileStandard").apply();
+        sp.edit().putString("profile", ProfileConfig.PROFILE_STANDARD).apply();
         setProfileIcon(buttonProfile, url);
     }
 
@@ -1946,7 +1929,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         listStandard = new ProfileList(context);
         ninjaWebView = (NinjaWebView) currentAlbumController;
-        final String profile = listStandard.isWhite(url) ? HelperUtils.domain(url) : sp.getString("profile", "profileStandard");
+        final String profile = ProfileConfig.profileForUrl(context, url);
         final boolean isWhite = listStandard.isWhite(url);
 
         // 2. Dialog initialisieren und anzeigen
@@ -2029,65 +2012,41 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         final CheckBox checkbox_drm = dialogView.findViewById(R.id.checkbox_drm);
         final CheckBox checkbox_reader = dialogView.findViewById(R.id.checkbox_reader);
 
-        setupProfileCheckbox(checkbox_image, "_images", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_java, "_javascript", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_javaPopUp, "_javascriptPopUp", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_cookies, "_cookies", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_cookiesThirdParty, "_cookiesThirdParty", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_location, "_location", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_mic, "_microphone", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_camera, "_camera", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_dom, "_dom", false, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_desktop, "_desktop", false, profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_image, "_images", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_java, "_javascript", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_javaPopUp, "_javascriptPopUp", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_cookies, "_cookies", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_cookiesThirdParty, "_cookiesThirdParty", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_location, "_location", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_mic, "_microphone", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_camera, "_camera", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_dom, "_dom", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_desktop, "_desktop", profile, url, buttonProfile);
 
-        setupProfileCheckbox(checkbox_cookiesBanner, "_deny_cookie_banners", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_fingerPrint, "_fingerPrintProtection", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_adBlock, "_adBlock", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_tracking, "_tracking", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_saveData, "_saveData", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_history, "_saveHistory", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_drm, "_drm", true, profile, url, buttonProfile);
-        setupProfileCheckbox(checkbox_reader, "_readerUI", false, profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_cookiesBanner, "_deny_cookie_banners", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_fingerPrint, "_fingerPrintProtection", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_adBlock, "_adBlock", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_tracking, "_tracking", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_saveData, "_saveData", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_history, "_saveHistory", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_drm, "_drm", profile, url, buttonProfile);
+        setupProfileCheckbox(checkbox_reader, "_readerUI", profile, url, buttonProfile);
 
         // 8. Night Mode Layout Logik
         final RelativeLayout layout_nightView = dialogView.findViewById(R.id.layout_nightView);
         final int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        layout_nightView.setVisibility((Configuration.UI_MODE_NIGHT_YES == nightModeFlags) && !"2".equals(sp.getString("sp_theme", "1")) ? VISIBLE : GONE);
+        final boolean supportsAlgorithmicDarkening = WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING);
+        layout_nightView.setVisibility(supportsAlgorithmicDarkening
+                && Configuration.UI_MODE_NIGHT_YES == nightModeFlags
+                && !"2".equals(sp.getString("sp_theme", "1")) ? VISIBLE : GONE);
 
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            setupProfileCheckbox(checkbox_nightView, "_night", true, profile, url, buttonProfile);
+        if (supportsAlgorithmicDarkening) {
+            setupProfileCheckbox(checkbox_nightView, "_night", profile, url, buttonProfile);
         }
 
-        // 9. Speicher-Button (ib_save)
+        // 9. Speicher-Button (ib_save) – nutzt dieselbe Logik wie die automatische Speicherung
         ib_save.setOnClickListener(v -> {
-            final String domain = HelperUtils.domain(url);
-            listStandard.removeDomain(domain);
-            listStandard.addDomain(domain);
-
-            sp.edit()
-                    .putBoolean(domain + "_saveData", checkbox_saveData.isChecked())
-                    .putBoolean(domain + "_images", checkbox_image.isChecked())
-                    .putBoolean(domain + "_adBlock", checkbox_adBlock.isChecked())
-                    .putBoolean(domain + "_tracking", checkbox_tracking.isChecked())
-                    .putBoolean(domain + "_location", checkbox_location.isChecked())
-                    .putBoolean(domain + "_fingerPrintProtection", checkbox_fingerPrint.isChecked())
-                    .putBoolean(domain + "_cookies", checkbox_cookies.isChecked())
-                    .putBoolean(domain + "_cookiesThirdParty", checkbox_cookiesThirdParty.isChecked())
-                    .putBoolean(domain + "_deny_cookie_banners", checkbox_cookiesBanner.isChecked())
-                    .putBoolean(domain + "_javascript", checkbox_java.isChecked())
-                    .putBoolean(domain + "_javascriptPopUp", checkbox_javaPopUp.isChecked())
-                    .putBoolean(domain + "_saveHistory", checkbox_history.isChecked())
-                    .putBoolean(domain + "_camera", checkbox_camera.isChecked())
-                    .putBoolean(domain + "_microphone", checkbox_mic.isChecked())
-                    .putBoolean(domain + "_dom", checkbox_dom.isChecked())
-                    .putBoolean(domain + "_night", checkbox_nightView.isChecked())
-                    .putBoolean(domain + "_desktop", checkbox_desktop.isChecked())
-                    .putBoolean(domain + "_drm", checkbox_drm.isChecked())
-                    .putBoolean(domain + "_readerUI", checkbox_reader.isChecked())
-                    .apply();
-
-            sp.edit().putString("profile", "profileStandard").apply();
-            setProfileIcon(buttonProfile, url);
+            persistSiteProfileFromUi(url, buttonProfile);
             dialogFastToggle.cancel();
             ninjaWebView.reload();
         });
@@ -2097,17 +2056,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             final String domain = HelperUtils.domain(url);
             listStandard.removeDomain(domain);
 
-            sp.edit()
-                    .remove(domain + "_saveData").remove(domain + "_images").remove(domain + "_adBlock")
-                    .remove(domain + "_tracking").remove(domain + "_location").remove(domain + "_fingerPrintProtection")
-                    .remove(domain + "_cookies").remove(domain + "_cookiesThirdParty").remove(domain + "_deny_cookie_banners")
-                    .remove(domain + "_javascript").remove(domain + "_javascriptPopUp").remove(domain + "_saveHistory")
-                    .remove(domain + "_camera").remove(domain + "_microphone").remove(domain + "_dom")
-                    .remove(domain + "_night").remove(domain + "_desktop").remove(domain + "_drm")
-                    .remove(domain + "_readerUI")
-                    .apply();
+            SharedPreferences.Editor editor = sp.edit();
+            for (String suffix : ProfileConfig.SUFFIXES) {
+                editor.remove(domain + suffix);
+            }
+            editor.apply();
 
-            sp.edit().putString("profile", "profileStandard").apply();
+            sp.edit().putString("profile", ProfileConfig.PROFILE_STANDARD).apply();
             setProfileIcon(buttonProfile, url);
             dialogFastToggle.cancel();
             ninjaWebView.reload();
@@ -2154,20 +2109,23 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
     
     public void setProfileIcon (final MaterialButton floatingActionButton, final String url) {
-
-        final String profile = sp.getString("profile", "profileStandard");
-
-        if ("profileStandard".equals(profile)) {
-            floatingActionButton.setIconResource(R.drawable.icon_profile_standard);
-            fab_menu.setIconResource(R.drawable.icon_profile_standard);
-        } else {
-            floatingActionButton.setIconResource(R.drawable.icon_profile_changed);
-            fab_menu.setIconResource(R.drawable.icon_profile_changed);
-        }
         listStandard = new ProfileList(context);
-        if (listStandard.isWhite(url)) {
-            floatingActionButton.setIconTint(ColorStateList.valueOf(HelperUtils.AppColors.colorSecondary));
-            fab_menu.setIconTint(ColorStateList.valueOf(HelperUtils.AppColors.colorSecondary));
+        final boolean isWhite = listStandard.isWhite(url);
+
+        final int icon = isWhite ? R.drawable.icon_profile_changed : R.drawable.icon_profile_standard;
+        floatingActionButton.setIconResource(icon);
+        fab_menu.setIconResource(icon);
+
+        if (isWhite) {
+            ColorStateList tint = ColorStateList.valueOf(HelperUtils.AppColors.colorSecondary);
+            floatingActionButton.setIconTint(tint);
+            fab_menu.setIconTint(tint);
+        } else {
+            int defaultTint = com.google.android.material.color.MaterialColors.getColor(
+                    floatingActionButton, com.google.android.material.R.attr.colorOnSurface);
+            ColorStateList tint = ColorStateList.valueOf(defaultTint);
+            floatingActionButton.setIconTint(tint);
+            fab_menu.setIconTint(tint);
         }
     }
 

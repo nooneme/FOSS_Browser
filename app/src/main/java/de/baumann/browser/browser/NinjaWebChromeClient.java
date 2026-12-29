@@ -233,11 +233,11 @@ public class NinjaWebChromeClient extends WebChromeClient {
     public void onPermissionRequest(PermissionRequest request) {
         List<String> resources = Arrays.asList(request.getResources());
 
-        // 1. DRM-Prüfung
+        // 1. DRM-Prüfung (Profil des anfragenden Ursprungs, nicht globaler Zustand)
         if (resources.contains(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) {
-            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ninjaWebView.getContext());
-            String profile = sp.getString("profile", "profileStandard");
-            if (sp.getBoolean(profile + "_drm", true)) {
+            Uri origin = request.getOrigin();
+            String requestUrl = origin != null ? origin.toString() : ninjaWebView.getUrl();
+            if (ProfileConfig.getBoolean(ninjaWebView.getContext(), requestUrl, "_drm")) {
                 request.grant(new String[]{PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID});
             } else {
                 request.deny();

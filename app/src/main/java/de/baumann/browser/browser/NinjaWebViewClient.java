@@ -94,12 +94,7 @@ public class NinjaWebViewClient extends WebViewClient {
 
     public boolean isReaderUiEnabledForUrl(android.content.Context context, String url) {
         if (url == null) return false;
-        ProfileList profileList = new ProfileList(context);
-        String activeProfile = sp.getString("profile", "profileStandard");
-        if (profileList.isWhite(url)) {
-            activeProfile = HelperUtils.domain(url);
-        }
-        return sp.getBoolean(activeProfile + "_readerUI", false);
+        return ProfileConfig.getBoolean(context, url, "_readerUI");
     }
 
     @Override
@@ -134,8 +129,7 @@ public class NinjaWebViewClient extends WebViewClient {
         super.onPageStarted(view, url, favicon);
 
         ninjaWebView.resetFavicon();
-        String profile = NinjaWebView.getProfile();
-        if (sp.getBoolean(profile + "_deny_cookie_banners", false)) {
+        if (ProfileConfig.getBoolean(context, url, "_deny_cookie_banners")) {
             String script = BannerBlock.getBannerBlockScriptPageStarted();
             view.evaluateJavascript(script, null);
         }
@@ -167,8 +161,7 @@ public class NinjaWebViewClient extends WebViewClient {
             action.close();
         }
 
-        String profile = NinjaWebView.getProfile();
-        if (sp.getBoolean(profile + "_deny_cookie_banners", false)) {
+        if (ProfileConfig.getBoolean(context, url, "_deny_cookie_banners")) {
             String script = BannerBlock.getBannerBlockScriptPageFinished();
             view.evaluateJavascript(script, null);
         }
@@ -221,9 +214,10 @@ public class NinjaWebViewClient extends WebViewClient {
                 ninjaWebView.loadUrl(cleanUrl);
                 return true;
             }
-            // 3. Bei normalen GET-Links die eigenen Request-Header (inkl. leerem X-Requested-With) mitgeben
+            // 3. Bei normalen GET-Links über NinjaWebView.loadUrl laden, damit das
+            //    Ziel-Profil (Saved websites) vor dem Laden angewendet und Header gesetzt werden.
             if ("GET".equalsIgnoreCase(request.getMethod())) {
-                view.loadUrl(url, ninjaWebView.getRequestHeaders());
+                ninjaWebView.loadUrl(url);
                 return true;
             }
             // POST-Requests oder Iframes lädt die WebView direkt selbst
