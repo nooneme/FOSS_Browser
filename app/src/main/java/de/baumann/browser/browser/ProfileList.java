@@ -30,13 +30,36 @@ public class ProfileList {
         domainsLoaded = true;
     }
 
-    public boolean isWhite(String url) {
+    /**
+     * Returns all stored domains that belong to the same website as the given URL/domain.
+     * This makes www.example.com, m.example.com and example.com share one site profile.
+     */
+    public synchronized List<String> findDomains(String url) {
+        List<String> matches = new ArrayList<>();
+        if (url == null) return matches;
+        String siteKey = ProfileConfig.siteKey(url);
+        if (siteKey.isEmpty()) return matches;
         for (String domain : listStandard) {
-            if (url != null && HelperUtils.domain(url).equals(domain)) {
-                return true;
+            if (ProfileConfig.siteKey(domain).equals(siteKey)) {
+                matches.add(domain);
             }
         }
-        return false;
+        return matches;
+    }
+
+    public String findDomain(String url) {
+        List<String> matches = findDomains(url);
+        if (matches.isEmpty()) return null;
+        // Prefer an exact host match over a prefix-normalized match.
+        String exact = HelperUtils.domain(url);
+        for (String domain : matches) {
+            if (domain.equals(exact)) return domain;
+        }
+        return matches.get(0);
+    }
+
+    public boolean isWhite(String url) {
+        return findDomain(url) != null;
     }
 
     public synchronized void addDomain(String domain) {

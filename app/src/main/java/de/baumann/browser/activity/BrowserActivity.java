@@ -1867,7 +1867,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private void setupProfileCheckbox(final CheckBox checkBox, final String suffix, final String profile, final String url, final MaterialButton buttonProfile) {
         checkBox.setChecked(ProfileConfig.getBoolean(sp, profile, suffix));
         siteProfileToggles.put(checkBox, suffix);
-        checkBox.setOnClickListener(v -> persistSiteProfileFromUi(url, buttonProfile));
+        checkBox.setOnClickListener(v -> {
+            persistSiteProfileFromUi(url, buttonProfile);
+            // Desktop view changes the user agent and viewport; apply it right away.
+            if ("_desktop".equals(suffix) && ninjaWebView != null) {
+                ninjaWebView.reload();
+            }
+        });
     }
 
     /**
@@ -1877,8 +1883,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
      * - If all switches match Standard again, the site entry is removed.
      */
     private void persistSiteProfileFromUi(final String url, final MaterialButton buttonProfile) {
-        final String domain = HelperUtils.domain(url);
-        if (domain.isEmpty()) return;
+        final String rawDomain = HelperUtils.domain(url);
+        if (rawDomain.isEmpty()) return;
+        final String existingDomain = listStandard.findDomain(url);
+        final String writeDomain = existingDomain != null ? existingDomain : ProfileConfig.siteKey(rawDomain);
+        if (writeDomain.isEmpty()) return;
 
         boolean differsFromStandard = false;
         for (Map.Entry<CheckBox, String> entry : siteProfileToggles.entrySet()) {
@@ -1899,19 +1908,25 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             }
             SharedPreferences.Editor editor = sp.edit();
             for (Map.Entry<String, Boolean> entry : values.entrySet()) {
-                editor.putBoolean(domain + entry.getKey(), entry.getValue());
+                editor.putBoolean(writeDomain + entry.getKey(), entry.getValue());
             }
             editor.apply();
-            if (!listStandard.isWhite(url)) {
-                listStandard.addDomain(domain);
+            if (existingDomain == null) {
+                listStandard.addDomain(writeDomain);
             }
         } else {
-            if (listStandard.isWhite(url)) {
-                listStandard.removeDomain(domain);
-            }
             SharedPreferences.Editor editor = sp.edit();
+            List<String> matchingDomains = listStandard.findDomains(url);
+            for (String domain : matchingDomains) {
+                listStandard.removeDomain(domain);
+                for (String suffix : ProfileConfig.SUFFIXES) {
+                    editor.remove(domain + suffix);
+                }
+            }
+            // Also clean keys stored under other prefixes of the same website.
             for (String suffix : ProfileConfig.SUFFIXES) {
-                editor.remove(domain + suffix);
+                editor.remove(rawDomain + suffix);
+                editor.remove(writeDomain + suffix);
             }
             editor.apply();
         }
@@ -2054,11 +2069,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         // 10. Löschen-Button (ib_delete)
         ib_delete.setOnClickListener(view -> {
             final String domain = HelperUtils.domain(url);
-            listStandard.removeDomain(domain);
-
             SharedPreferences.Editor editor = sp.edit();
+            List<String> matchingDomains = listStandard.findDomains(url);
+            for (String savedDomain : matchingDomains) {
+                listStandard.removeDomain(savedDomain);
+                for (String suffix : ProfileConfig.SUFFIXES) {
+                    editor.remove(savedDomain + suffix);
+                }
+            }
             for (String suffix : ProfileConfig.SUFFIXES) {
                 editor.remove(domain + suffix);
+                editor.remove(ProfileConfig.siteKey(domain) + suffix);
             }
             editor.apply();
 

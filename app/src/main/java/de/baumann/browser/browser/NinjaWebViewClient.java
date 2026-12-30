@@ -70,6 +70,12 @@ public class NinjaWebViewClient extends WebViewClient {
     private boolean hasError;
     private boolean hasRequestedNotificationPermission;
 
+    private void applyDesktopViewportIfNeeded(WebView view, String url) {
+        if (url != null && ProfileConfig.getBoolean(context, url, "_desktop")) {
+            view.evaluateJavascript(NinjaWebView.DESKTOP_VIEWPORT_JS, null);
+        }
+    }
+
     public boolean hasError() {
         return hasError;
     }
@@ -125,6 +131,7 @@ public class NinjaWebViewClient extends WebViewClient {
         TrackingUtils.DrmWorkaround.injectFallback(view, url);
         PasswordManager.updatePageOrigin(ninjaWebView, url);
         PasswordManager.injectFallback(view);
+        applyDesktopViewportIfNeeded(view, url);
 
         super.onPageStarted(view, url, favicon);
 
@@ -138,6 +145,8 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+
+        applyDesktopViewportIfNeeded(view, url);
 
         if (ninjaWebView.isForeground()) ninjaWebView.invalidate();
         else ninjaWebView.postInvalidate();
@@ -185,6 +194,7 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageCommitVisible(WebView view, String url) {
         super.onPageCommitVisible(view, url);
+        applyDesktopViewportIfNeeded(view, url);
         if (view instanceof NinjaWebView webView) {
             webView.applyCustomSelectionStyle();
             // Falls der Reader für diese URL nicht aktiv ist, sicherstellen, dass die WebView sichtbar ist:

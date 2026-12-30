@@ -26,6 +26,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
+import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -61,8 +62,35 @@ import de.baumann.browser.unit.TrackingUtils;
 public class NinjaWebView extends WebView implements AlbumController {
 
 
+    /**
+     * Desktop browsers ignore <meta name="viewport">. Removing it in desktop mode
+     * lets WebView use its wide layout viewport instead of the mobile device-width
+     * layout, so responsive pages render in desktop layout as well.
+     */
+    public static final String DESKTOP_VIEWPORT_JS =
+            "(function(){" +
+            "function fix(){" +
+            "try{" +
+            "var ms=document.querySelectorAll('meta[name=\"viewport\"]');" +
+            "for(var i=ms.length-1;i>=0;i--){if(ms[i].parentNode){ms[i].parentNode.removeChild(ms[i]);}}" +
+            "}catch(e){}" +
+            "}" +
+            "fix();" +
+            "if(!window.__fossDesktopViewportFix){" +
+            "window.__fossDesktopViewportFix=true;" +
+            "try{" +
+            "var ob=new MutationObserver(fix);" +
+            "ob.observe(document.documentElement||document,{childList:true,subtree:true});" +
+            "setTimeout(function(){try{ob.disconnect();}catch(e){}},5000);" +
+            "}catch(e){}" +
+            "document.addEventListener('DOMContentLoaded',fix);" +
+            "window.addEventListener('load',fix);" +
+            "}" +
+            "})();";
+
     public void setReaderMode() {}
     private String profile;
+    private ScriptHandler desktopViewportHandler;
     private SharedPreferences sp;
     private static BrowserController browserController;
 
@@ -232,16 +260,34 @@ public class NinjaWebView extends WebView implements AlbumController {
             desktopUserAgent = ownUserAgentDesktop;
         }
 
-        if (ProfileConfig.getBoolean(sp, profile, "_desktop")) {
+        boolean desktop = ProfileConfig.getBoolean(sp, profile, "_desktop");
+        configureDesktopViewportScript(desktop);
+
+        if (desktop) {
             webSettings.setUserAgentString(desktopUserAgent);
             webSettings.setUseWideViewPort(true);
             webSettings.setLoadWithOverviewMode(true);
-            this.setInitialScale(100);
+            // Let loadWithOverviewMode fit the wide desktop layout into the screen.
+            // setInitialScale(100) forced a 1:1 mobile-sized visual viewport.
+            this.setInitialScale(0);
         } else {
             webSettings.setUserAgentString(mobileUserAgent);
             webSettings.setUseWideViewPort(false);
             webSettings.setLoadWithOverviewMode(false);
             this.setInitialScale(0);
+        }
+    }
+
+    private void configureDesktopViewportScript(boolean desktop) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        if (desktop) {
+            if (desktopViewportHandler == null) {
+                desktopViewportHandler = WebViewCompat.addDocumentStartJavaScript(
+                        this, DESKTOP_VIEWPORT_JS, Collections.singleton("*"));
+            }
+        } else if (desktopViewportHandler != null) {
+            desktopViewportHandler.remove();
+            desktopViewportHandler = null;
         }
     }
 

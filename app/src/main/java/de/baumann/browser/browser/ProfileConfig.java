@@ -62,17 +62,42 @@ public final class ProfileConfig {
     }
 
     /**
-     * Saved sites use their own domain as profile key; every other site uses Standard.
+     * Canonical website key: strips www./m./mobile./wap. prefixes so that the
+     * desktop/mobile variants of one site share the same profile.
+     */
+    public static String siteKey(String urlOrDomain) {
+        String domain = HelperUtils.domain(urlOrDomain);
+        if (domain.isEmpty()) return "";
+        domain = domain.toLowerCase(java.util.Locale.ROOT);
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            String[] prefixes = {"www.", "mobile.", "wap.", "m."};
+            for (String prefix : prefixes) {
+                if (domain.startsWith(prefix)) {
+                    String rest = domain.substring(prefix.length());
+                    // Only strip when the rest is still a real domain (protects e.g. mobile.de).
+                    if (rest.contains(".")) {
+                        domain = rest;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        return domain;
+    }
+
+    /**
+     * Saved sites use their stored profile key; every other site uses Standard.
      */
     public static String profileForUrl(Context context, String url) {
         if (context == null || url == null) return PROFILE_STANDARD;
         if (url.startsWith("about:") || url.startsWith("file:")) return PROFILE_STANDARD;
         try {
             ProfileList list = new ProfileList(context);
-            if (list.isWhite(url)) {
-                String domain = HelperUtils.domain(url);
-                if (!domain.isEmpty()) return domain;
-            }
+            String saved = list.findDomain(url);
+            if (saved != null) return saved;
         } catch (Exception ignored) {}
         return PROFILE_STANDARD;
     }
