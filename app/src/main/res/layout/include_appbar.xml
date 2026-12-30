@@ -25,18 +25,17 @@
 
             <RelativeLayout
                 android:id="@+id/addressBarLeftButton"
-                android:layout_width="@dimen/spacing_xlarge"
-                android:layout_height="@dimen/spacing_xlarge"
-                android:layout_marginStart="@dimen/spacing_large"
+                android:layout_width="@dimen/addressBar_leftButton_width"
+                android:layout_height="match_parent"
                 android:clickable="true"
                 android:focusable="true"
-                android:foreground="?attr/selectableItemBackgroundBorderless"
-                android:gravity="center_vertical">
+                android:foreground="?attr/selectableItemBackgroundBorderless">
 
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.Material3.CardView.Filled"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_width="@dimen/spacing_xlarge"
+                    android:layout_height="@dimen/spacing_xlarge"
+                    android:layout_centerInParent="true"
                     app:cardCornerRadius="@dimen/spacing_xsmall">
 
                     <ImageView
@@ -52,8 +51,9 @@
 
                 <com.google.android.material.progressindicator.CircularProgressIndicator
                     android:id="@+id/menu_progress_bar"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_width="@dimen/spacing_xlarge"
+                    android:layout_height="@dimen/spacing_xlarge"
+                    android:layout_centerInParent="true"
                     android:background="?attr/colorSecondaryContainer"
                     app:indicatorColor="?attr/colorSecondary"
                     app:indicatorSize="16dp"
@@ -66,7 +66,6 @@
                 android:id="@+id/appbar_URL"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/spacing_small"
                 android:layout_marginEnd="96dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
